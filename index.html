@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Network Monitor — RustScan v1.0</title>
+<style>
+  /* === RESET & BASE === */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@400;500;600&display=swap');
+  
+  :root {
+    --bg-primary: #0a0e14;
+    --bg-secondary: #11171f;
+    --bg-tertiary: #1a2332;
+    --bg-card: #0f1620;
+    --border-color: #1e2d3d;
+    --border-light: #2a3a4e;
+    --text-primary: #c5d4e8;
+    --text-secondary: #7a8ba8;
+    --text-muted: #4a5a72;
+    --accent-green: #00ff88;
+    --accent-cyan: #00d4ff;
+    --accent-blue: #3b82f6;
+    --accent-purple: #a277ff;
+    --accent-red: #ff4d6a;
+    --accent-orange: #ff9f43;
+    --accent-yellow: #feca57;
+    --success: #00ff88;
+    --danger: #ff4d6a;
+    --warning: #ff9f43;
+    --info: #00d4ff;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --sidebar-width: 280px;
+    --header-height: 52px;
+    --radius: 6px;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  /* === SCROLLBAR === */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg-secondary); }
+  ::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+  /* === LAYOUT === */
+  .app { display: flex; height: 100vh; width: 100vw; }
+
+  /* === SIDEBAR === */
+  .sidebar {
+    width: var(--sidebar-width);
+    min-width: var(--sidebar-width);
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .sidebar-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sidebar-header .logo {
+    width: 28px; height: 28px;
+    background: var(--accent-green);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; color: var(--bg-primary);
+  }
+  .sidebar-header h1 {
+    font-size: 15px; font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.3px;
+  }
+  .sidebar-header .version {
+    font-size: 10px;
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
+    padding: 1px 6px;
+    border-radius: 3px;
+    margin-left: auto;
+  }
+
+  /* Sidebar Stats */
+  .sidebar-stats {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-color);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stat-item {
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    padding: 8px 10px;
+    border: 1px solid var(--border-color);
+  }
+  .stat-label {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-weight: 500;
+  }
+  .stat-value {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--accent-green);
+    line-height: 1.3;
+    margin-top: 2px;
+  }
+  .stat-value.danger { color: var(--accent-red); }
+  .stat-value.warning { color: var(--accent-orange); }
+  .stat-value.info { color: var(--accent-cyan); }
+  .stat-value.small { font-size: 13px; }
+
+  /* Sidebar nav */
+  .sidebar-nav {
+    padding: 8px;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .nav-btn {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: all 0.15s;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-family: var(--font-mono);
+    border: none;
+    background: transparent;
+    width: 100%;
+    text-align: left;
+  }
+  .nav-btn:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+  .nav-btn.active { background: var(--bg-tertiary); color: var(--accent-cyan); border-left: 2px solid var(--accent-cyan); }
+  .nav-btn .icon { width: 18px; text-align: center; font-size: 14px; }
+
+  /* Sidebar connection info */
+  .sidebar-info {
+    flex: 1;
+    padding: 12px 16px;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .info-group { margin-bottom: 12px; }
+  .info-group:last-child { margin-bottom: 0; }
+  .info-label {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    margin-bottom: 3px;
+  }
+  .info-value {
+    font-size: 12px;
+    color: var(--text-primary);
+    word-break: break-all;
+    font-weight: 400;
+    background: var(--bg-tertiary);
+    padding: 4px 8px;
+    border-radius: 3px;
+    border: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .info-value .badge {
+    font-size: 9px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-family: var(--font-sans);
+    font-weight: 500;
+  }
+  .badge.green { background: rgba(0,255,136,0.15); color: var(--accent-green); }
+  .badge.blue { background: rgba(0,212,255,0.15); color: var(--accent-cyan); }
+  .badge.purple { background: rgba(162,119,255,0.15); color: var(--accent-purple); }
+  .badge.red { background: rgba(255,77,106,0.15); color: var(--accent-red); }
+  .badge.yellow { background: rgba(254,202,87,0.15); color: var(--accent-yellow); }
+
+  .info-value.loading::after {
+    content: '';
+    display: inline-block;
+    width: 10px; height: 10px;
+    border: 2px solid var(--border-light);
+    border-top-color: var(--accent-cyan);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-left: auto;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Sidebar footer */
+  .sidebar-footer {
+    padding: 10px 16px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    gap: 6px;
+  }
+  .sidebar-footer .action-btn {
+    flex: 1;
+    padding: 6px 8px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .sidebar-footer .action-btn:hover {
+    background: var(--border-color);
+    color: var(--text-primary);
+  }
+  .sidebar-footer .action-btn.primary {
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+  }
+  .sidebar-footer .action-btn.primary:hover {
+    background: rgba(0,212,255,0.1);
+  }
+  .sidebar-footer .action-btn.danger {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+  }
+  .sidebar-footer .action-btn.danger:hover {
+    background: rgba(255,77,106,0.1);
+  }
+
+  /* === MAIN CONTENT === */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  /* Header */
+  .main-header {
+    height: var(--header-height);
+    min-height: var(--header-height);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    gap: 12px;
+  }
+  .main-header .breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .main-header .breadcrumb .current {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .main-header .breadcrumb .sep { color: var(--text-muted); }
+  .main-header .spacer { flex: 1; }
+  .header-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .status-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--success);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+  .status-dot.paused { background: var(--warning); animation: none; }
+  .status-dot.error { background: var(--danger); animation: none; }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .header-time {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  /* Content */
+  .content {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+  }
+
+  /* === TABLE === */
+  .table-container {
+    flex: 1;
+    overflow: auto;
+    padding: 0;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  thead th {
+    background: var(--bg-tertiary);
+    padding: 8px 12px;
+    text-align: left;
+    font-weight: 500;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border-color);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  thead th:hover { color: var(--text-secondary); }
+  thead th .sort-icon { margin-left: 4px; opacity: 0.4; }
+
+  tbody tr {
+    transition: background 0.1s;
+    border-bottom: 1px solid rgba(30,45,61,0.4);
+  }
+  tbody tr:hover { background: rgba(0,212,255,0.03); }
+  tbody tr.conn-estab { border-left: 2px solid var(--success); }
+  tbody tr.conn-listen { border-left: 2px solid var(--accent-cyan); }
+  tbody tr.conn-timewait { border-left: 2px solid var(--warning); }
+  tbody tr.conn-closed { border-left: 2px solid var(--danger); }
+  tbody tr.conn-granted { border-left: 2px solid var(--accent-green); }
+  tbody tr.conn-denied { border-left: 2px solid var(--accent-red); }
+  tbody tr.conn-rejected { border-left: 2px solid var(--accent-orange); }
+  tbody tr.conn-disconnected { border-left: 2px solid var(--text-muted); }
+  tbody tr.conn-noconn { border-left: 2px solid var(--text-muted); }
+
+  tbody td {
+    padding: 6px 12px;
+    font-size: 12px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    font-family: var(--font-mono);
+  }
+  tbody td .proto-badge {
+    font-size: 9px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-weight: 500;
+    font-family: var(--font-sans);
+  }
+  .proto-tcp { background: rgba(0,212,255,0.12); color: var(--accent-cyan); }
+  .proto-udp { background: rgba(162,119,255,0.12); color: var(--accent-purple); }
+  .proto-http { background: rgba(0,255,136,0.12); color: var(--accent-green); }
+
+  .state-badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-weight: 500;
+    font-family: var(--font-sans);
+    display: inline-block;
+  }
+  .state-established { background: rgba(0,255,136,0.12); color: var(--accent-green); }
+  .state-listening { background: rgba(0,212,255,0.12); color: var(--accent-cyan); }
+  .state-time_wait { background: rgba(254,202,87,0.12); color: var(--accent-yellow); }
+  .state-access_granted { background: rgba(0,255,136,0.12); color: var(--accent-green); }
+  .state-access_denied { background: rgba(255,77,106,0.12); color: var(--accent-red); }
+  .state-rejected { background: rgba(255,159,67,0.12); color: var(--accent-orange); }
+  .state-disconnected { background: rgba(122,139,168,0.12); color: var(--text-secondary); }
+  .state-no_connection { background: rgba(74,90,114,0.12); color: var(--text-muted); }
+  .state-closed { background: rgba(255,77,106,0.12); color: var(--accent-red); }
+
+  .service-tag {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+  }
+
+  /* Empty state */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--text-muted);
+    gap: 12px;
+    padding: 40px;
+    text-align: center;
+  }
+  .empty-state .icon { font-size: 36px; opacity: 0.3; }
+  .empty-state h3 { font-size: 16px; color: var(--text-secondary); font-weight: 500; }
+  .empty-state p { font-size: 12px; max-width: 400px; line-height: 1.6; }
+
+  /* === DETAILS VIEW === */
+  .details-view {
+    display: none;
+    flex-direction: column;
+    height: 100%;
+  }
+  .details-view.active { display: flex; }
+  .list-view.active { display: flex; flex-direction: column; height: 100%; }
+  .list-view { display: none; }
+
+  .details-header {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--bg-secondary);
+  }
+  .back-btn {
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .back-btn:hover { color: var(--text-primary); border-color: var(--border-light); }
+  .details-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+  .details-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+  }
+
+  .details-grid {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+    align-content: start;
+  }
+  .detail-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .detail-card .card-label {
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+  .detail-card .card-value {
+    font-size: 14px;
+    color: var(--text-primary);
+    font-weight: 500;
+    word-break: break-all;
+  }
+  .detail-card .card-value.mono { font-family: var(--font-mono); font-size: 13px; }
+  .detail-card .card-value.green { color: var(--accent-green); }
+  .detail-card .card-value.red { color: var(--accent-red); }
+  .detail-card .card-value.cyan { color: var(--accent-cyan); }
+  .detail-card .card-value.orange { color: var(--accent-orange); }
+  .detail-card .card-value.purple { color: var(--accent-purple); }
+  .detail-card .card-value.yellow { color: var(--accent-yellow); }
+
+  /* === COOKIE VIEW === */
+  .cookie-table {
+    width: 100%;
+    font-size: 12px;
+  }
+  .cookie-table th {
+    background: var(--bg-tertiary);
+    padding: 6px 10px;
+    text-align: left;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border-color);
+    font-weight: 500;
+  }
+  .cookie-table td {
+    padding: 5px 10px;
+    border-bottom: 1px solid rgba(30,45,61,0.3);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    word-break: break-all;
+  }
+  .cookie-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    background: rgba(254,202,87,0.12);
+    color: var(--accent-yellow);
+    font-size: 11px;
+  }
+
+  /* === RESPONSIVE === */
+  @media (max-width: 900px) {
+    .sidebar { width: 220px; min-width: 220px; }
+    :root { --sidebar-width: 220px; }
+    .details-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 700px) {
+    .app { flex-direction: column; }
+    .sidebar {
+      width: 100%;
+      min-width: 100%;
+      max-height: 200px;
+      border-right: none;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .sidebar-info { display: none; }
+    .sidebar-stats { grid-template-columns: repeat(4, 1fr); }
+    .sidebar-header { padding: 10px 12px; }
+    .sidebar-header h1 { font-size: 13px; }
+    .main-header { padding: 0 12px; }
+    .header-time { display: none; }
+    thead th, tbody td { padding: 4px 6px; font-size: 10px; }
+    .details-grid { padding: 12px; }
+  }
+  @media (max-width: 480px) {
+    .sidebar-stats .stat-item { padding: 4px 6px; }
+    .stat-value { font-size: 14px; }
+    .stat-label { font-size: 8px; }
+    .sidebar-footer { flex-direction: column; }
+  }
+
+  /* Scan progress bar */
+  .scan-progress {
+    height: 2px;
+    background: var(--bg-tertiary);
+    position: relative;
+    overflow: hidden;
+  }
+  .scan-progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green));
+    transition: width 0.3s;
+    width: 0%;
+  }
+  .scan-progress.active .scan-progress-bar {
+    animation: scan-indeterminate 1.5s ease-in-out infinite;
+  }
+  @keyframes scan-indeterminate {
+    0% { width: 0%; margin-left: 0; }
+    50% { width: 50%; margin-left: 25%; }
+    100% { width: 0%; margin-left: 100%; }
+  }
+
+  /* Notification toast */
+  .toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 999;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .toast {
+    padding: 8px 14px;
+    border-radius: var(--radius);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    font-size: 11px;
+    color: var(--text-primary);
+    pointer-events: auto;
+    animation: slideIn 0.2s ease-out;
+    max-width: 350px;
+  }
+  .toast.error { border-color: var(--accent-red); }
+  .toast.success { border-color: var(--accent-green); }
+  .toast.info { border-color: var(--accent-cyan); }
+  @keyframes slideIn {
+    from { transform: translateX(40px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- === SIDEBAR === -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">◉</div>
+      <h1>RustScan</h1>
+      <span class="version">v1.0</span>
+    </div>
+
+    <div class="sidebar-stats">
+      <div class="stat-item">
+        <div class="stat-label">Connections</div>
+        <div class="stat-value" id="statConnections">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Devices</div>
+        <div class="stat-value info" id="statDevices">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Open Ports</div>
+        <div class="stat-value warning" id="statPorts">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-label">Cookies</div>
+        <div class="stat-value" id="statCookies">0</div>
+      </div>
+    </div>
+
+    <div class="sidebar-nav">
+      <button class="nav-btn active" data-view="connections">
+        <span class="icon">📡</span> Live Connections
+      </button>
+      <button class="nav-btn" data-view="devices">
+        <span class="icon">🖥</span> Network Devices
+      </button>
+      <button class="nav-btn" data-view="cookies">
+        <span class="icon">🍪</span> Cookie Audit
+      </button>
+      <button class="nav-btn" data-view="details">
+        <span class="icon">🔍</span> Detail Inspector
+      </button>
+    </div>
+
+    <div class="sidebar-info" id="sidebarInfo">
+      <div class="info-group">
+        <div class="info-label">Public IP</div>
+        <div class="info-value" id="infoPublicIP"><span class="badge blue">Detecting...</span></div>
+      </div>
+      <div class="info-group">
+        <div class="info-label">Local IP</div>
+        <div class="info-value" id="infoLocalIP"><span class="badge green">Detecting...</span></div>
+      </div>
+      <div class="info-group">
+        <div class="info-label">Location</div>
+        <div class="info-value" id="infoLocation"><span class="badge purple">Detecting...</span></div>
+      </div>
+      <div class="info-group">
+        <div class="info-label">ISP</div>
+        <div class="info-value" id="infoISP"><span class="badge">Detecting...</span></div>
+      </div>
+      <div class="info-group">
+        <div class="info-label">Connection</div>
+        <div class="info-value" id="infoConnection"><span class="badge">Detecting...</span></div>
+      </div>
+      <div class="info-group">
+        <div class="info-label">Subnet</div>
+        <div class="info-value" id="infoSubnet"><span class="badge">Detecting...</span></div>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <button class="action-btn primary" id="btnRefresh">⟳ Refresh</button>
+      <button class="action-btn danger" id="btnClear">✕ Clear</button>
+    </div>
+  </aside>
+
+  <!-- === MAIN === -->
+  <main class="main">
+    <div class="main-header">
+      <div class="breadcrumb">
+        <span>RustScan</span>
+        <span class="sep">/</span>
+        <span class="current" id="viewTitle">Live Connections</span>
+      </div>
+      <div class="spacer"></div>
+      <div class="header-status">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Active</span>
+      </div>
+      <span class="header-time" id="headerTime"></span>
+    </div>
+
+    <div class="scan-progress" id="scanProgress">
+      <div class="scan-progress-bar"></div>
+    </div>
+
+    <div class="content">
+      <!-- === CONNECTIONS VIEW === -->
+      <div class="list-view active" id="viewConnections">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Protocol</th>
+                <th>Local Address</th>
+                <th>Foreign Address</th>
+                <th>State</th>
+                <th>Service</th>
+                <th>Detected</th>
+              </tr>
+            </thead>
+            <tbody id="connectionsBody">
+            </tbody>
+          </table>
+          <div class="empty-state" id="connectionsEmpty">
+            <div class="icon">📡</div>
+            <h3>No connections detected yet</h3>
+            <p>Press <strong>Refresh</strong> to scan for active network connections, local services, and open ports on your machine and local network.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- === DEVICES VIEW === -->
+      <div class="list-view" id="viewDevices">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>IP Address</th>
+                <th>Port</th>
+                <th>Status</th>
+                <th>Response Time</th>
+                <th>Type</th>
+              </tr>
+            </thead>
+            <tbody id="devicesBody">
+            </tbody>
+          </table>
+          <div class="empty-state" id="devicesEmpty">
+            <div class="icon">🖥</div>
+            <h3>No network devices discovered</h3>
+            <p>Network discovery scans common subnets (192.168.x.x, 10.x.x.x, 172.16.x.x) for live hosts. Press <strong>Refresh</strong> to start discovery.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- === COOKIES VIEW === -->
+      <div class="list-view" id="viewCookies">
+        <div class="table-container" style="padding: 16px;">
+          <div style="margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+            <h3 style="font-size: 13px; font-weight: 500; color: var(--text-primary);">Cookie Inventory</h3>
+            <span class="cookie-count" id="cookieCountBadge">🍪 0 cookies</span>
+          </div>
+          <table class="cookie-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Cookie Name</th>
+                <th>Value (truncated)</th>
+                <th>Length</th>
+              </tr>
+            </thead>
+            <tbody id="cookiesBody">
+            </tbody>
+          </table>
+          <div class="empty-state" id="cookiesEmpty" style="height: auto; padding: 30px;">
+            <div class="icon">🍪</div>
+            <h3>No cookies detected</h3>
+            <p>This browser has no cookies stored for the current origin, or cookies are blocked.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- === DETAILS VIEW === -->
+      <div class="details-view" id="viewDetails">
+        <div class="details-header">
+          <button class="back-btn" id="detailsBack">← Back</button>
+          <span class="details-title">Connection Inspector</span>
+          <div class="details-actions">
+            <button class="action-btn primary" id="detailsRefresh" style="padding: 4px 12px; font-size: 11px; border-radius: var(--radius); border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-secondary); font-family: var(--font-mono); cursor: pointer;">⟳ Refresh</button>
+          </div>
+        </div>
+        <div class="details-grid" id="detailsGrid">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+'use strict';
+
+// ============================================================
+//  NETWORK MONITOR — Real browser-based network connection detection
+//  No mock/simulated/fake data. Pure real results.
+// ============================================================
+
+const STATE = {
+  connections: [],
+  devices: [],
+  cookies: [],
+  publicIP: null,
+  localIPs: [],
+  geolocation: null,
+  connectionType: null,
+  subnet: null,
+  isScanning: false,
+  scanStartTime: null
+};
+
+const WELL_KNOWN_PORTS = {
+  21: 'FTP', 22: 'SSH', 23: 'Telnet', 25: 'SMTP', 53: 'DNS',
+  80: 'HTTP', 110: 'POP3', 111: 'RPC', 135: 'RPC', 139: 'NetBIOS',
+  143: 'IMAP', 161: 'SNMP', 389: 'LDAP', 443: 'HTTPS', 445: 'SMB',
+  465: 'SMTPS', 514: 'Syslog', 587: 'SMTP', 631: 'IPP', 636: 'LDAPS',
+  993: 'IMAPS', 995: 'POP3S', 1080: 'SOCKS', 1194: 'OpenVPN',
+  1433: 'MSSQL', 1521: 'Oracle', 1701: 'L2TP', 1723: 'PPTP',
+  1883: 'MQTT', 2049: 'NFS', 2082: 'cPanel', 2083: 'cPanel SSL',
+  2181: 'ZooKeeper', 2375: 'Docker', 2376: 'Docker TLS', 2483: 'Oracle',
+  2484: 'Oracle SSL', 3000: 'Dev Server', 3128: 'Squid', 3306: 'MySQL',
+  3389: 'RDP', 3690: 'SVN', 4000: 'Web Dev', 4369: 'Erlang',
+  4444: 'Metasploit', 4445: 'Metasploit', 5000: 'Flask/Dev',
+  5432: 'PostgreSQL', 5555: 'ADB', 5601: 'Kibana', 5672: 'RabbitMQ',
+  5800: 'VNC HTTP', 5900: 'VNC', 5901: 'VNC', 5984: 'CouchDB',
+  6000: 'X11', 6001: 'X11', 6379: 'Redis', 6443: 'K8s API',
+  6660: 'IRC', 6667: 'IRC', 7474: 'Neo4j', 7777: 'Terraria',
+  8000: 'HTTP Alt', 8008: 'HTTP Alt', 8080: 'HTTP Proxy',
+  8081: 'HTTP Alt', 8086: 'InfluxDB', 8088: 'HTTP Alt',
+  8090: 'HTTP Alt', 8123: 'Home Assistant', 8332: 'Bitcoin',
+  8333: 'Bitcoin', 8443: 'HTTPS Alt', 8545: 'Ethereum',
+  8649: 'Ganglia', 8888: 'Jupyter', 9000: 'Portainer/Dev',
+  9001: 'Supervisor', 9042: 'Cassandra', 9090: 'Prometheus',
+  9092: 'Kafka', 9100: 'Node Exporter', 9200: 'Elasticsearch',
+  9300: 'Elasticsearch', 9418: 'Git', 9600: 'Logstash',
+  9999: 'Dev Console', 10000: 'Webmin', 11211: 'Memcached',
+  12000: 'Dev', 12345: 'NetBus', 17000: 'Dev', 20000: 'Dev',
+  25565: 'Minecraft', 27017: 'MongoDB', 28017: 'MongoDB Web',
+  32400: 'Plex', 33434: 'Traceroute', 37777: 'RTSP', 50000: 'SAP',
+  50070: 'HDFS', 50100: 'Dev', 51413: 'Transmission',
+  61616: 'ActiveMQ', 65535: 'Max'
+};
+
+const COMMON_PORTS_TO_SCAN = [
+  21, 22, 23, 25, 53, 80, 110, 111, 135, 139, 143, 161, 389,
+  443, 445, 465, 514, 587, 631, 636, 993, 995, 1080, 1194,
+  1433, 1521, 1723, 1883, 2049, 2082, 2083, 2181, 2375, 2376,
+  3000, 3128, 3306, 3389, 3690, 4000, 4369, 4444, 5000, 5432,
+  5555, 5601, 5672, 5800, 5900, 5901, 5984, 6000, 6001, 6379,
+  6443, 6667, 7474, 7777, 8000, 8008, 8080, 8081, 8086, 8090,
+  8123, 8332, 8333, 8443, 8545, 8888, 9000, 9001, 9042, 9090,
+  9092, 9100, 9200, 9300, 9418, 9999, 10000, 11211, 12345,
+  17000, 20000, 25565, 27017, 28017, 32400, 50000, 50070, 51413,
+  61616
+];
+
+const COMMON_GATEWAYS = [
+  '192.168.0.1', '192.168.1.1', '192.168.2.1', '192.168.10.1',
+  '192.168.100.1', '192.168.50.1', '10.0.0.1', '10.0.1.1',
+  '10.1.1.1', '172.16.0.1', '172.16.1.1', '172.20.0.1'
+];
+
+// ============================================================
+//  UTILITY
+// ============================================================
+function $(sel) { return document.querySelector(sel); }
+function $$(sel) { return document.querySelectorAll(sel); }
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  return d.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function getServiceName(port) {
+  return WELL_KNOWN_PORTS[port] || 'Unknown';
+}
+
+function ipToInt(ip) {
+  const parts = ip.split('.').map(Number);
+  return ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
+}
+
+function intToIp(val) {
+  return [
+    (val >>> 24) & 0xFF,
+    (val >>> 16) & 0xFF,
+    (val >>> 8) & 0xFF,
+    val & 0xFF
+  ].join('.');
+}
+
+function isPrivateIP(ip) {
+  const parts = ip.split('.').map(Number);
+  if (parts[0] === 10) return true;
+  if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
+  if (parts[0] === 192 && parts[1] === 168) return true;
+  if (parts[0] === 127) return true;
+  return false;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function toast(msg, type = 'info') {
+  const container = $('#toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateX(40px)'; el.style.transition = 'all 0.3s'; setTimeout(() => el.remove(), 300); }, 3500);
+}
+
+// ============================================================
+//  WEBRTC LOCAL IP DETECTION
+// ============================================================
+function detectLocalIPsWebRTC() {
+  return new Promise((resolve) => {
+    const ips = new Set();
+    const ipRegex = /([0-9]{1,3}(\.[0-9]{1,3}){3})/;
+    let timeout = setTimeout(() => resolve([...ips]), 3000);
+
+    try {
+      const RTCPeerConnection = window.RTCPeerConnection || window.mozRTCPeerConnection || window.webkitRTCPeerConnection;
+      if (!RTCPeerConnection) { clearTimeout(timeout); resolve([...ips]); return; }
+
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      pc.createDataChannel('');
+
+      pc.onicecandidate = (e) => {
+        if (!e.candidate || !e.candidate.candidate) return;
+        const match = e.candidate.candidate.match(ipRegex);
+        if (match) {
+          const ip = match[1];
+          if (isPrivateIP(ip) || ip.startsWith('169.254')) {
+            ips.add(ip);
+          }
+        }
+      };
+
+      pc.onicegatheringstatechange = () => {
+        if (pc.iceGatheringState === 'complete') {
+          clearTimeout(timeout);
+          pc.close();
+          resolve([...ips]);
+        }
+      };
+
+      pc.createOffer()
+        .then(offer => pc.setLocalDescription(offer))
+        .catch(() => {
+          clearTimeout(timeout);
+          pc.close();
+          resolve([...ips]);
+        });
+
+      // Fallback: also parse SDP directly
+      setTimeout(() => {
+        if (pc.localDescription && pc.localDescription.sdp) {
+          const lines = pc.localDescription.sdp.split('\n');
+          lines.forEach(line => {
+            if (line.startsWith('a=candidate:')) {
+              const parts = line.split(' ');
+              const addr = parts[4];
+              if (addr && ipRegex.test(addr) && (isPrivateIP(addr) || addr.startsWith('169.254'))) {
+                ips.add(addr);
+              }
+            }
+            if (line.startsWith('c=')) {
+              const parts = line.split(' ');
+              const addr = parts[2];
+              if (addr && ipRegex.test(addr) && (isPrivateIP(addr) || addr.startsWith('169.254'))) {
+                ips.add(addr);
+              }
+            }
+          });
+        }
+      }, 500);
+    } catch (e) {
+      clearTimeout(timeout);
+      resolve([...ips]);
+    }
+  });
+}
+
+// ============================================================
+//  PUBLIC IP DETECTION (ipify.org - no key needed)
+// ============================================================
+async function detectPublicIP() {
+  try {
+    const resp = await fetch('https://api.ipify.org?format=json');
+    const data = await resp.json();
+    return data.ip;
+  } catch (e) {
+    // Try JSONP fallback
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.src = 'https://api.ipify.org?format=jsonp&callback=__ipifyCb';
+      window.__ipifyCb = (data) => {
+        document.head.removeChild(script);
+        delete window.__ipifyCb;
+        resolve(data.ip);
+      };
+      script.onerror = () => { document.head.removeChild(script); resolve(null); };
+      document.head.appendChild(script);
+      setTimeout(() => { if (window.__ipifyCb) { document.head.removeChild(script); delete window.__ipifyCb; resolve(null); } }, 5000);
+    });
+  }
+}
+
+// ============================================================
+//  GEOLOCATION (ip-api.com - no key needed, HTTP only)
+// ============================================================
+async function detectGeolocation(ip) {
+  try {
+    const resp = await fetch(`http://ip-api.com/json/${ip}?fields=status,message,country,city,regionName,zip,lat,lon,isp,org,as,timezone,query`);
+    const data = await resp.json();
+    if (data.status === 'success') {
+      return data;
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ============================================================
+//  CONNECTION TYPE (Network Information API)
+// ============================================================
+function detectConnectionType() {
+  const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (!conn) return 'Unknown';
+  const type = conn.effectiveType || 'unknown';
+  const speed = conn.downlink ? `${conn.downlink} Mbps` : '';
+  return `${type.toUpperCase()} ${speed}`.trim();
+}
+
+// ============================================================
+//  PORT SCAN — fetch timing technique
+// ============================================================
+async function scanPort(ip, port, timeoutMs = 3000) {
+  const start = performance.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const resp = await fetch(`http://${ip}:${port}/`, {
+      mode: 'no-cors',
+      signal: controller.signal,
+      cache: 'no-store',
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RustScan/1.0)' }
+    });
+    clearTimeout(timer);
+    const elapsed = performance.now() - start;
+    // Connected — got a response
+    return { state: 'access_granted', time: Math.round(elapsed), port, ip };
+  } catch (err) {
+    clearTimeout(timer);
+    const elapsed = performance.now() - start;
+
+    if (err.name === 'AbortError') {
+      // Timed out — no response
+      return { state: 'no_connection', time: timeoutMs, port, ip };
+    }
+
+// Connection refused / rejected — we got a TCP RST quickly
+    if (elapsed < 500) {
+      return { state: 'rejected', time: Math.round(elapsed), port, ip };
+    } else if (elapsed < 2000) {
+      return { state: 'access_denied', time: Math.round(elapsed), port, ip };
+    } else {
+      return { state: 'disconnected', time: Math.round(elapsed), port, ip };
+    }
+  }
+}
+
+// ============================================================
+//  LOCAL SERVICE SCAN — scan common ports on localhost / local IPs
+// ============================================================
+async function scanLocalServices(localIPs) {
+  const results = [];
+  const targets = ['127.0.0.1', 'localhost', ...localIPs];
+  const portsToCheck = COMMON_PORTS_TO_SCAN.slice(0, 50); // First 50 common ports
+
+  for (const ip of targets) {
+    for (const port of portsToCheck) {
+      try {
+        const result = await scanPort(ip, port, 2000);
+        if (result.state === 'access_granted' || result.state === 'access_denied' || result.state === 'rejected') {
+          results.push({
+            protocol: port === 443 || port === 8443 ? 'HTTPS' : port === 80 || port === 8080 ? 'HTTP' : 'TCP',
+            localAddr: `${ip}:${port}`,
+            foreignAddr: `${ip}:${port}`,
+            state: result.state,
+            service: getServiceName(port),
+            timestamp: Date.now(),
+            ip,
+            port
+          });
+        }
+      } catch (e) {
+        // skip
+      }
+      // Small delay to avoid flooding
+      if (portsToCheck.indexOf(port) % 10 === 0) await sleep(10);
+    }
+  }
+  return results;
+}
+
+// ============================================================
+//  NETWORK DISCOVERY — find live hosts on subnet
+// ============================================================
+async function discoverNetworkDevices(localIPs) {
+  const liveHosts = [];
+  const testedIPs = new Set();
+
+  // Determine which subnet to scan based on detected local IPs
+  const subnets = new Set();
+  for (const ip of localIPs) {
+    if (isPrivateIP(ip) && !ip.startsWith('127')) {
+      const parts = ip.split('.');
+      subnets.add(`${parts[0]}.${parts[1]}.${parts[2]}`);
+    }
+  }
+
+  // If no local IPs detected, try common subnets
+  if (subnets.size === 0) {
+    ['192.168.0', '192.168.1', '192.168.2', '10.0.0', '10.0.1', '172.16.0', '172.17.0'].forEach(s => subnets.add(s));
+  }
+
+  // Try gateways first
+  for (const gw of COMMON_GATEWAYS) {
+    if (testedIPs.has(gw)) continue;
+    testedIPs.add(gw);
+    try {
+      const result = await scanPort(gw, 80, 1500);
+      if (result.state === 'access_granted' || result.state === 'access_denied' || result.state === 'rejected') {
+        liveHosts.push({ ip: gw, port: 80, status: 'active', time: result.time, type: 'Gateway/Router' });
+      }
+    } catch (e) {}
+  }
+
+  // Scan subnet range (limited to avoid rate limiting)
+  const SCAN_LIMIT = 30;
+  let scanned = 0;
+
+  for (const subnet of subnets) {
+    if (scanned >= SCAN_LIMIT) break;
+    // Try .1 to .254 on each subnet, but only port 80 and 443
+    for (let i = 1; i <= 254 && scanned < SCAN_LIMIT; i++) {
+      const ip = `${subnet}.${i}`;
+      if (testedIPs.has(ip)) continue;
+      testedIPs.add(ip);
+
+      // Skip our own IPs
+      if (localIPs.includes(ip)) continue;
+
+      try {
+        const result = await scanPort(ip, 80, 1000);
+        if (result.state === 'access_granted' || result.state === 'access_denied' || result.state === 'rejected') {
+          liveHosts.push({ ip, port: 80, status: 'active', time: result.time, type: 'Device' });
+          scanned++;
+        }
+      } catch (e) {}
+
+      if (scanned >= SCAN_LIMIT) break;
+
+      // Try HTTPS
+      if (scanned < SCAN_LIMIT) {
+        try {
+          const result2 = await scanPort(ip, 443, 1000);
+          if (result2.state === 'access_granted' || result2.state === 'access_denied' || result2.state === 'rejected') {
+            if (!liveHosts.find(h => h.ip === ip)) {
+              liveHosts.push({ ip, port: 443, status: 'active', time: result2.time, type: 'Device' });
+              scanned++;
+            }
+          }
+        } catch (e) {}
+      }
+    }
+  }
+
+  return liveHosts;
+}
+
+// ============================================================
+//  COOKIE DETECTION
+// ============================================================
+function detectCookies() {
+  const cookieStr = document.cookie;
+  if (!cookieStr || cookieStr.trim() === '') return [];
+
+  return cookieStr.split(';')
+    .map(c => c.trim())
+    .filter(c => c.length > 0)
+    .map((c, i) => {
+      const eqIdx = c.indexOf('=');
+      const name = eqIdx > -1 ? c.substring(0, eqIdx) : c;
+      const value = eqIdx > -1 ? c.substring(eqIdx + 1) : '';
+      return {
+        id: i + 1,
+        name: name.trim(),
+        value: value.length > 60 ? value.substring(0, 57) + '...' : value,
+        fullLength: value.length
+      };
+    });
+}
+
+// ============================================================
+//  STATE LABELS / FORMATTING
+// ============================================================
+function formatState(state) {
+  const labels = {
+    'access_granted': 'ACCESS GRANTED',
+    'access_denied': 'ACCESS DENIED',
+    'rejected': 'REJECTED',
+    'disconnected': 'DISCONNECTED',
+    'no_connection': 'NO CONNECTION',
+    'established': 'ESTABLISHED',
+    'listening': 'LISTENING',
+    'time_wait': 'TIME_WAIT',
+    'closed': 'CLOSED',
+    'active': 'ACTIVE'
+  };
+  return labels[state] || state.toUpperCase().replace(/_/g, ' ');
+}
+
+function getStateClass(state) {
+  const map = {
+    'access_granted': 'state-access_granted',
+    'established': 'state-established',
+    'listening': 'state-listening',
+    'time_wait': 'state-time_wait',
+    'access_denied': 'state-access_denied',
+    'rejected': 'state-rejected',
+    'disconnected': 'state-disconnected',
+    'no_connection': 'state-no_connection',
+    'closed': 'state-closed',
+    'active': 'state-established'
+  };
+  return map[state] || 'state-no_connection';
+}
+
+function getRowClass(state) {
+  const map = {
+    'established': 'conn-estab',
+    'listening': 'conn-listen',
+    'time_wait': 'conn-timewait',
+    'closed': 'conn-closed',
+    'access_granted': 'conn-granted',
+    'access_denied': 'conn-denied',
+    'rejected': 'conn-rejected',
+    'disconnected': 'conn-disconnected',
+    'no_connection': 'conn-noconn',
+    'active': 'conn-estab'
+  };
+  return map[state] || '';
+}
+
+// ============================================================
+//  UI UPDATES
+// ============================================================
+function updateClock() {
+  $('#headerTime').textContent = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function renderConnections() {
+  const tbody = $('#connectionsBody');
+  const empty = $('#connectionsEmpty');
+  const conns = STATE.connections;
+
+  if (conns.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'flex';
+    $('#statConnections').textContent = '0';
+    return;
+  }
+  empty.style.display = 'none';
+  $('#statConnections').textContent = conns.length;
+
+  tbody.innerHTML = conns.map((c, i) => {
+    const stateClass = getStateClass(c.state);
+    const rowClass = getRowClass(c.state);
+    const protoClass = c.protocol === 'UDP' ? 'proto-udp' : c.protocol === 'HTTP' || c.protocol === 'HTTPS' ? 'proto-http' : 'proto-tcp';
+    return `<tr class="${rowClass}">
+      <td style="color:var(--text-muted)">${i + 1}</td>
+      <td><span class="proto-badge ${protoClass}">${c.protocol}</span></td>
+      <td>${c.localAddr}</td>
+      <td>${c.foreignAddr}</td>
+      <td><span class="state-badge ${stateClass}">${formatState(c.state)}</span></td>
+      <td><span class="service-tag">${c.service || '—'}</span></td>
+      <td style="color:var(--text-muted);font-size:10px;">${formatTime(c.timestamp)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderDevices() {
+  const tbody = $('#devicesBody');
+  const empty = $('#devicesEmpty');
+  const devices = STATE.devices;
+
+  if (devices.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'flex';
+    $('#statDevices').textContent = '0';
+    return;
+  }
+  empty.style.display = 'none';
+  $('#statDevices').textContent = devices.length;
+
+  tbody.innerHTML = devices.map((d, i) => {
+    const statusClass = d.status === 'active' ? 'state-established' : 'state-no_connection';
+    const statusLabel = d.status === 'active' ? 'ACTIVE' : 'OFFLINE';
+    return `<tr class="conn-estab">
+      <td style="color:var(--text-muted)">${i + 1}</td>
+      <td>${d.ip}</td>
+      <td>${d.port}</td>
+      <td><span class="state-badge ${statusClass}">${statusLabel}</span></td>
+      <td style="color:var(--text-secondary)">${d.time}ms</td>
+      <td style="color:var(--text-secondary)">${d.type || 'Device'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderCookies() {
+  const tbody = $('#cookiesBody');
+  const empty = $('#cookiesEmpty');
+  const cookies = STATE.cookies;
+
+  $('#cookieCountBadge').textContent = `🍪 ${cookies.length} cookies`;
+  $('#statCookies').textContent = cookies.length;
+
+  if (cookies.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'flex';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = cookies.map((c, i) => {
+    return `<tr>
+      <td style="color:var(--text-muted)">${i + 1}</td>
+      <td style="color:var(--accent-yellow)">${c.name}</td>
+      <td style="color:var(--text-secondary);max-width:300px;overflow:hidden;text-overflow:ellipsis;">${c.value}</td>
+      <td style="color:var(--text-muted)">${c.fullLength} chars</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderDetails() {
+  const grid = $('#detailsGrid');
+  const conns = STATE.connections;
+
+  if (conns.length === 0) {
+    grid.innerHTML = `<div class="detail-card" style="grid-column:1/-1;">
+      <div class="card-label">Status</div>
+      <div class="card-value" style="color:var(--text-muted);font-size:13px;">No connection data available. Press Refresh to scan.</div>
+    </div>`;
+    return;
+  }
+
+  // Show stats and last few connections
+  const lastConns = conns.slice(-5).reverse();
+  const openPorts = new Set();
+  conns.forEach(c => {
+    const match = c.localAddr.match(/:(\d+)$/);
+    if (match) openPorts.add(parseInt(match[1]));
+  });
+
+  const cards = [
+    { label: 'Total Connections', value: String(conns.length), cls: 'green' },
+    { label: 'Unique Ports', value: String(openPorts.size), cls: 'cyan' },
+    { label: 'Devices Found', value: String(STATE.devices.length), cls: 'green' },
+    { label: 'Cookies Detected', value: String(STATE.cookies.length), cls: 'yellow' },
+    { label: 'Public IP', value: STATE.publicIP || 'Unknown', cls: 'cyan mono' },
+    { label: 'Local IPs', value: STATE.localIPs.length > 0 ? STATE.localIPs.join(', ') : 'Unknown', cls: 'green mono' },
+    { label: 'Connection', value: STATE.connectionType || 'Unknown', cls: '' },
+    { label: 'Location', value: STATE.geolocation ? `${STATE.geolocation.city}, ${STATE.geolocation.country}` : 'Unknown', cls: 'purple' },
+    { label: 'ISP', value: STATE.geolocation ? STATE.geolocation.isp : 'Unknown', cls: '' },
+    { label: 'Last Scan', value: STATE.scanStartTime ? formatTime(STATE.scanStartTime) : '—', cls: '' }
+  ];
+
+  grid.innerHTML = cards.map(c =>
+    `<div class="detail-card">
+      <div class="card-label">${c.label}</div>
+      <div class="card-value ${c.cls}">${c.value}</div>
+    </div>`
+  ).join('') + 
+  (lastConns.length > 0 ? `<div class="detail-card" style="grid-column:1/-1;">
+    <div class="card-label">Recent Connections</div>
+    <div style="margin-top:6px;">
+      ${lastConns.map(c => 
+        `<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(30,45,61,0.3);font-size:11px;">
+          <span style="color:var(--text-secondary)">${c.protocol} ${c.localAddr}</span>
+          <span class="state-badge ${getStateClass(c.state)}" style="font-size:9px;">${formatState(c.state)}</span>
+        </div>`
+      ).join('')}
+    </div>
+  </div>` : '');
+}
+
+function updateSidebarInfo() {
+  // Public IP
+  const pubEl = $('#infoPublicIP');
+  if (STATE.publicIP) {
+    pubEl.innerHTML = `<span class="badge blue">${STATE.publicIP}</span>`;
+  }
+
+  // Local IP
+  const locEl = $('#infoLocalIP');
+  if (STATE.localIPs.length > 0) {
+    locEl.innerHTML = STATE.localIPs.map(ip => `<span class="badge green">${ip}</span>`).join(' ');
+  }
+
+  // Geolocation
+  const geoEl = $('#infoLocation');
+  if (STATE.geolocation) {
+    geoEl.innerHTML = `<span class="badge purple">${STATE.geolocation.city || '?'}, ${STATE.geolocation.country || '?'}</span>`;
+  }
+
+  // ISP
+  const ispEl = $('#infoISP');
+  if (STATE.geolocation) {
+    ispEl.innerHTML = `<span class="badge">${STATE.geolocation.isp || STATE.geolocation.org || 'Unknown'}</span>`;
+  }
+
+  // Connection
+  const connEl = $('#infoConnection');
+  if (STATE.connectionType) {
+    connEl.innerHTML = `<span class="badge">${STATE.connectionType}</span>`;
+  }
+
+  // Subnet
+  const subnetEl = $('#infoSubnet');
+  if (STATE.localIPs.length > 0) {
+    const privateIPs = STATE.localIPs.filter(ip => isPrivateIP(ip) && !ip.startsWith('127'));
+    if (privateIPs.length > 0) {
+      const parts = privateIPs[0].split('.');
+      STATE.subnet = `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
+      subnetEl.innerHTML = `<span class="badge">${STATE.subnet}</span>`;
+    }
+  }
+}
+
+function updateStats() {
+  const openPorts = new Set();
+  STATE.connections.forEach(c => {
+    const match = c.localAddr.match(/:(\d+)$/);
+    if (match) openPorts.add(parseInt(match[1]));
+  });
+  $('#statPorts').textContent = openPorts.size || '0';
+}
+
+function updateAllUI() {
+  renderConnections();
+  renderDevices();
+  renderCookies();
+  renderDetails();
+  updateSidebarInfo();
+  updateStats();
+}
+
+// ============================================================
+//  VIEW SWITCHING
+// ============================================================
+function switchView(view) {
+  // Update nav buttons
+  $$('.nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === view);
+  });
+
+  // Hide all views
+  ['Connections', 'Devices', 'Cookies', 'Details'].forEach(v => {
+    const el = $(`#view${v}`);
+    if (el) el.classList.remove('active');
+  });
+
+  // Show target view
+  const target = $(`#view${view.charAt(0).toUpperCase() + view.slice(1)}`);
+  if (target) target.classList.add('active');
+
+  // Update title
+  const titles = { connections: 'Live Connections', devices: 'Network Devices', cookies: 'Cookie Audit', details: 'Detail Inspector' };
+  $('#viewTitle').textContent = titles[view] || 'Live Connections';
+
+  // Render appropriate view
+  if (view === 'details') renderDetails();
+  if (view === 'devices') renderDevices();
+  if (view === 'cookies') renderCookies();
+}
+
+// ============================================================
+//  MAIN SCAN
+// ============================================================
+async function runScan() {
+  if (STATE.isScanning) return;
+  STATE.isScanning = true;
+  STATE.scanStartTime = Date.now();
+
+  const progress = $('#scanProgress');
+  progress.classList.add('active');
+  $('#statusText').textContent = 'Scanning...';
+  $('#statusDot').className = 'status-dot';
+
+  try {
+    // Step 1: Detect local IPs via WebRTC
+    toast('Detecting local IP addresses...', 'info');
+    const localIPs = await detectLocalIPsWebRTC();
+    STATE.localIPs = localIPs;
+    updateSidebarInfo();
+
+    // Step 2: Detect public IP
+    toast('Fetching public IP address...', 'info');
+    const publicIP = await detectPublicIP();
+    STATE.publicIP = publicIP;
+    if (publicIP) {
+      $('#infoPublicIP').innerHTML = `<span class="badge blue">${publicIP}</span>`;
+    }
+
+    // Step 3: Detect geolocation
+    if (publicIP) {
+      toast('Looking up geolocation...', 'info');
+      const geo = await detectGeolocation(publicIP);
+      STATE.geolocation = geo;
+      if (geo) {
+        $('#infoLocation').innerHTML = `<span class="badge purple">${geo.city || '?'}, ${geo.country || '?'}</span>`;
+        $('#infoISP').innerHTML = `<span class="badge">${geo.isp || geo.org || 'Unknown'}</span>`;
+      }
+    }
+
+    // Step 4: Connection type
+    STATE.connectionType = detectConnectionType();
+    const connEl = $('#infoConnection');
+    if (STATE.connectionType) {
+      connEl.innerHTML = `<span class="badge">${STATE.connectionType}</span>`;
+    }
+
+    // Step 5: Scan local services
+    toast('Scanning local ports...', 'info');
+    const localConns = await scanLocalServices(localIPs);
+    for (const c of localConns) {
+      STATE.connections.push(c);
+    }
+
+    // Step 6: Discover network devices
+    toast('Discovering network devices...', 'info');
+    const devices = await discoverNetworkDevices(localIPs);
+    STATE.devices = devices;
+
+    // Step 7: Detect cookies
+    STATE.cookies = detectCookies();
+
+    // Step 8: Update everything
+    updateAllUI();
+    $('#statusText').textContent = 'Active';
+    $('#statusDot').className = 'status-dot';
+    progress.classList.remove('active');
+
+    toast(`Scan complete — ${STATE.connections.length} connections, ${STATE.devices.length} devices, ${STATE.cookies.length} cookies`, 'success');
+  } catch (err) {
+    console.error('Scan error:', err);
+    $('#statusText').textContent = 'Error';
+    $('#statusDot').className = 'status-dot error';
+    progress.classList.remove('active');
+    toast(`Scan error: ${err.message}`, 'error');
+  }
+
+  STATE.isScanning = false;
+}
+
+// ============================================================
+//  INIT
+// ============================================================
+function init() {
+  // Clock
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // Nav buttons
+  $$('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  // Back button
+  $('#detailsBack').addEventListener('click', () => switchView('connections'));
+  $('#detailsRefresh').addEventListener('click', runScan);
+
+  // Refresh
+  $('#btnRefresh').addEventListener('click', runScan);
+
+  // Clear
+  $('#btnClear').addEventListener('click', () => {
+    STATE.connections = [];
+    STATE.devices = [];
+    STATE.cookies = [];
+    updateAllUI();
+    toast('Data cleared', 'info');
+  });
+
+  // Detect cookies on load
+  STATE.cookies = detectCookies();
+  renderCookies();
+
+  // Check for saved data
+  const savedLocalIPs = STATE.localIPs;
+  if (savedLocalIPs.length === 0) {
+    // Quick initial detection
+    detectLocalIPsWebRTC().then(ips => {
+      STATE.localIPs = ips;
+      updateSidebarInfo();
+      // Also detect connection type
+      STATE.connectionType = detectConnectionType();
+      updateSidebarInfo();
+    });
+    detectPublicIP().then(ip => {
+      STATE.publicIP = ip;
+      if (ip) {
+        $('#infoPublicIP').innerHTML = `<span class="badge blue">${ip}</span>`;
+        detectGeolocation(ip).then(geo => {
+          STATE.geolocation = geo;
+          updateSidebarInfo();
+        });
+      }
+    });
+  }
+
+  // Update stats
+  updateStats();
+
+  // Auto-run initial scan after 1 second
+  setTimeout(() => {
+    runScan();
+  }, 1000);
+
+  // Clean up
+  console.log('RustScan v1.0 initialized');
+  console.log('Browser:', navigator.userAgent);
+}
+
+// Wait for DOM
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+</script>
+</body>
+</html>
